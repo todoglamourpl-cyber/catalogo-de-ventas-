@@ -1,0 +1,763 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Catálogo - Almacén de Bebidas</title>
+  <!-- SDK oficial de Mercado Pago (opcional si usás Checkout Pro / Brick desde backend) -->
+  <script src="https://sdk.mercadopago.com/js/v2"></script>
+  <style>
+    :root {
+      --bg: #f6f7f9;
+      --card: #ffffff;
+      --text: #18181b;
+      --muted: #64748b;
+      --primary: #111827;
+      --accent: #16a34a;
+      --mp: #009ee3;
+      --border: #e2e8f0;
+      --radius: 14px;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      padding-bottom: 100px;
+    }
+
+    header {
+      background: var(--primary);
+      color: #fff;
+      padding: 20px 16px;
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      box-shadow: 0 2px 10px rgba(0,0,0,0.08);
+    }
+
+    .header-inner {
+      max-width: 1040px;
+      margin: 0 auto;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    header h1 {
+      font-size: 1.25rem;
+      font-weight: 700;
+    }
+
+    header p {
+      font-size: 0.85rem;
+      color: #cbd5e1;
+    }
+
+    .filters {
+      max-width: 1040px;
+      margin: 16px auto 0;
+      padding: 0 16px;
+      display: flex;
+      gap: 8px;
+      overflow-x: auto;
+      padding-bottom: 6px;
+    }
+
+    .filter-btn {
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--text);
+      padding: 8px 14px;
+      border-radius: 999px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: all 0.15s ease;
+    }
+
+    .filter-btn.active {
+      background: var(--primary);
+      color: #fff;
+      border-color: var(--primary);
+    }
+
+    .container {
+      max-width: 1040px;
+      margin: 16px auto;
+      padding: 0 16px;
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+      gap: 16px;
+    }
+
+    .product-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+    }
+
+    .product-card img {
+      width: 100%;
+      aspect-ratio: 1 / 1;
+      object-fit: cover;
+      background: #eef2f6;
+      display: block;
+    }
+
+    .product-info {
+      padding: 12px 12px 8px;
+    }
+
+    .product-category {
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--muted);
+      font-weight: 700;
+    }
+
+    .product-title {
+      font-size: 0.98rem;
+      font-weight: 700;
+      margin-top: 2px;
+      line-height: 1.25;
+    }
+
+    .product-desc {
+      font-size: 0.8rem;
+      color: var(--muted);
+      margin-top: 4px;
+    }
+
+    .product-price {
+      font-size: 1.05rem;
+      font-weight: 800;
+      margin-top: 8px;
+      color: var(--text);
+    }
+
+    /* Controles - y + debajo de cada producto */
+    .qty-controls {
+      display: grid;
+      grid-template-columns: 44px 1fr 44px;
+      align-items: center;
+      border-top: 1px solid var(--border);
+      background: #fafafa;
+      height: 44px;
+    }
+
+    .qty-btn {
+      height: 100%;
+      border: none;
+      background: transparent;
+      font-size: 1.25rem;
+      font-weight: 700;
+      cursor: pointer;
+      color: var(--text);
+      transition: background 0.15s;
+    }
+
+    .qty-btn:hover {
+      background: #e2e8f0;
+    }
+
+    .qty-btn:disabled {
+      opacity: 0.35;
+      cursor: not-allowed;
+    }
+
+    .qty-value {
+      text-align: center;
+      font-weight: 800;
+      font-size: 1rem;
+    }
+
+    /* Barra flotante inferior del carrito */
+    .cart-bar {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      background: var(--primary);
+      color: #fff;
+      padding: 14px 16px;
+      z-index: 30;
+      box-shadow: 0 -4px 16px rgba(0,0,0,0.14);
+    }
+
+    .cart-bar-inner {
+      max-width: 1040px;
+      margin: 0 auto;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .open-cart-btn {
+      background: var(--accent);
+      color: #fff;
+      border: none;
+      padding: 11px 18px;
+      border-radius: 10px;
+      font-weight: 700;
+      font-size: 0.92rem;
+      cursor: pointer;
+    }
+
+    /* Modal del carrito */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.55);
+      display: none;
+      justify-content: center;
+      align-items: flex-end;
+      z-index: 50;
+    }
+
+    @media (min-width: 640px) {
+      .modal-backdrop {
+        align-items: center;
+        padding: 16px;
+      }
+    }
+
+    .modal-backdrop.open {
+      display: flex;
+    }
+
+    .modal {
+      background: var(--card);
+      width: 100%;
+      max-width: 520px;
+      max-height: 90vh;
+      overflow-y: auto;
+      border-radius: 18px 18px 0 0;
+      padding: 20px;
+    }
+
+    @media (min-width: 640px) {
+      .modal {
+        border-radius: 18px;
+      }
+    }
+
+    .modal-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 14px;
+    }
+
+    .close-btn {
+      background: #f1f5f9;
+      border: none;
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      font-size: 1.1rem;
+      cursor: pointer;
+    }
+
+    .cart-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 10px 0;
+      border-bottom: 1px solid var(--border);
+      gap: 10px;
+    }
+
+    .cart-item-title {
+      font-weight: 700;
+      font-size: 0.92rem;
+    }
+
+    .cart-item-sub {
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
+
+    .total-row {
+      display: flex;
+      justify-content: space-between;
+      font-size: 1.15rem;
+      font-weight: 800;
+      margin: 14px 0;
+    }
+
+    .form-group {
+      margin-bottom: 12px;
+    }
+
+    .form-group label {
+      display: block;
+      font-size: 0.82rem;
+      font-weight: 700;
+      margin-bottom: 4px;
+    }
+
+    .form-group input,
+    .form-group select {
+      width: 100%;
+      padding: 10px 12px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      font-size: 0.92rem;
+    }
+
+    .mp-box {
+      background: #f0f9ff;
+      border: 1px solid #bae6fd;
+      border-radius: 12px;
+      padding: 12px;
+      margin-bottom: 14px;
+      font-size: 0.85rem;
+    }
+
+    .mp-btn {
+      width: 100%;
+      background: var(--mp);
+      color: #fff;
+      border: none;
+      padding: 12px;
+      border-radius: 10px;
+      font-weight: 700;
+      font-size: 0.95rem;
+      cursor: pointer;
+      margin-bottom: 10px;
+    }
+
+    .wa-btn {
+      width: 100%;
+      background: var(--accent);
+      color: #fff;
+      border: none;
+      padding: 13px;
+      border-radius: 10px;
+      font-weight: 700;
+      font-size: 0.95rem;
+      cursor: pointer;
+    }
+
+    .hint {
+      font-size: 0.78rem;
+      color: var(--muted);
+      margin-top: 6px;
+      line-height: 1.35;
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <div class="header-inner">
+      <div>
+        <h1>Almacén de Bebidas</h1>
+        <p>Armá tu pedido, pagá con Mercado Pago y mandalo por WhatsApp</p>
+      </div>
+      <div id="mp-status" style="font-size: 0.8rem; color: #7dd3fc;">Mercado Pago listo</div>
+    </div>
+  </header>
+
+  <div class="filters" id="filters"></div>
+
+  <main class="container" id="catalog"></main>
+
+  <div class="cart-bar">
+    <div class="cart-bar-inner">
+      <div>
+        <div id="cart-summary-count" style="font-size: 0.85rem; color: #cbd5e1;">0 productos</div>
+        <div id="cart-summary-total" style="font-size: 1.15rem; font-weight: 800;">Total: $0</div>
+      </div>
+      <button class="open-cart-btn" id="open-cart-btn">Ver carrito</button>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="cart-modal">
+    <div class="modal">
+      <div class="modal-header">
+        <h2>Tu pedido</h2>
+        <button class="close-btn" id="close-cart-btn" aria-label="Cerrar">✕</button>
+      </div>
+
+      <div id="cart-items"></div>
+
+      <div class="total-row">
+        <span>Total a pagar</span>
+        <span id="modal-total">$0</span>
+      </div>
+
+      <div class="form-group">
+        <label for="customer-name">Nombre y apellido</label>
+        <input type="text" id="customer-name" placeholder="Ej: Lucas Gómez" />
+      </div>
+
+      <div class="form-group">
+        <label for="customer-address">Dirección o punto de entrega</label>
+        <input type="text" id="customer-address" placeholder="Ej: Calle 12 n° 450, dto 2" />
+      </div>
+
+      <div class="mp-box">
+        <strong>Pago con Mercado Pago</strong>
+        <p class="hint">
+          1) Tocá "Pagar con Mercado Pago" para abonar el total en tu billetera/checkout.<br />
+          2) Una vez acreditado, marcá "Pago confirmado en Mercado Pago" y enviá el pedido por WhatsApp.
+        </p>
+        <button class="mp-btn" id="pay-mp-btn" type="button">Pagar con Mercado Pago</button>
+        <label style="display: flex; align-items: center; gap: 8px; font-weight: 600; cursor: pointer;">
+          <input type="checkbox" id="payment-confirmed" />
+          Pago confirmado en Mercado Pago (Comprobante / ID listo)
+        </label>
+        <div class="form-group" style="margin-top: 8px; margin-bottom: 0;">
+          <label for="mp-ref">N° de operación o nota de pago (opcional)</label>
+          <input type="text" id="mp-ref" placeholder="Ej: Pago MP #987654321" />
+        </div>
+      </div>
+
+      <button class="wa-btn" id="send-wa-btn" type="button">Enviar pedido por WhatsApp</button>
+    </div>
+  </div>
+
+  <script>
+    // ==========================================
+    // CONFIGURACIÓN DE TU NEGOCIO
+    // ==========================================
+    const WHATSAPP_PHONE = "5491100000000"; // Reemplazá por tu número con código de país (sin + ni espacios)
+    const MP_PUBLIC_KEY = "APP_USR-TU-PUBLIC-KEY"; // Opcional: tu Public Key de Mercado Pago
+    // Si tenés un link de pago o endpoint propio que genera preference init_point, podés configurarlo acá:
+    const MP_PAYMENT_LINK = ""; // Ej: "https://mpago.la/tu-link" o dejá vacío para abrir Checkout / simular integración
+
+    const mp = MP_PUBLIC_KEY.startsWith("APP_USR-") ? new MercadoPago(MP_PUBLIC_KEY, { locale: "es-AR" }) : null;
+
+    // ==========================================
+    // PRODUCTOS DEL CATÁLOGO
+    // ==========================================
+    const PRODUCTS = [
+      {
+        id: "cerveza-rubia-1l",
+        name: "Cerveza Rubia 1L Retornable",
+        category: "Con alcohol",
+        price: 2800,
+        desc: "Bien fría, ideal para juntadas",
+        img: "https://placehold.co/400x400/f59e0b/ffffff?text=Cerveza+1L"
+      },
+      {
+        id: "fernet-750",
+        name: "Fernet 750ml + Coca 2.25L",
+        category: "Con alcohol",
+        price: 14500,
+        desc: "Combo clásico listo para armar",
+        img: "https://placehold.co/400x400/1e293b/ffffff?text=Combo+Fernet"
+      },
+      {
+        id: "vino-malbec",
+        name: "Vino Tinto Malbec 750ml",
+        category: "Con alcohol",
+        price: 6200,
+        desc: "Cosecha joven, ideal carnes y picadas",
+        img: "https://placehold.co/400x400/7f1d1d/ffffff?text=Malbec"
+      },
+      {
+        id: "gaseosa-cola-225",
+        name: "Gaseosa Cola 2.25L",
+        category: "Sin alcohol",
+        price: 3100,
+        desc: "Botella grande sin alcohol",
+        img: "https://placehold.co/400x400/dc2626/ffffff?text=Cola+2.25L"
+      },
+      {
+        id: "agua-mineral-2l",
+        name: "Agua Mineral Sin Gas 2L",
+        category: "Sin alcohol",
+        price: 1400,
+        desc: "Presentación familiar",
+        img: "https://placehold.co/400x400/0284c7/ffffff?text=Agua+2L"
+      },
+      {
+        id: "papas-fritas",
+        name: "Papas Fritas Clásicas 150g",
+        category: "Snacks",
+        price: 2200,
+        desc: "Snack crujiente para acompañar",
+        img: "https://placehold.co/400x400/eab308/18181b?text=Snacks"
+      },
+      {
+        id: "carbon-bolsa-4kg",
+        name: "Carbón Vegetal Bolsa 4kg",
+        category: "Carbón y leña",
+        price: 4500,
+        desc: "Alto rendimiento para asado",
+        img: "https://placehold.co/400x400/334155/ffffff?text=Carbon+4kg"
+      },
+      {
+        id: "lena-quebracho",
+        name: "Leña Quebracho Colorado",
+        category: "Carbón y leña",
+        price: 5200,
+        desc: "Brasa pareja y duradera",
+        img: "https://placehold.co/400x400/78350f/ffffff?text=Lena"
+      },
+      {
+        id: "alquiler-parrilla",
+        name: "Alquiler Parrilla Portátil (Día)",
+        category: "Parrillas",
+        price: 18000,
+        desc: "Incluye entrega y retiro coordinado",
+        img: "https://placehold.co/400x400/0f766e/ffffff?text=Parrilla"
+      }
+    ];
+
+    const CATEGORIES = ["Todos", "Con alcohol", "Sin alcohol", "Snacks", "Carbón y leña", "Parrillas"];
+
+    // Estado del carrito: { [productId]: cantidad }
+    const cart = {};
+    let activeCategory = "Todos";
+
+    const formatMoney = (amount) =>
+      new Intl.NumberFormat("es-AR", {
+        style: "currency",
+        currency: "ARS",
+        maximumFractionDigits: 0
+      }).format(amount);
+
+    function renderFilters() {
+      const filtersEl = document.getElementById("filters");
+      filtersEl.innerHTML = CATEGORIES.map(
+        (cat) => `
+          <button
+            class="filter-btn ${cat === activeCategory ? "active" : ""}"
+            data-cat="${cat}"
+            type="button"
+          >${cat}</button>
+        `
+      ).join("");
+
+      filtersEl.querySelectorAll(".filter-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          activeCategory = btn.dataset.cat;
+          renderFilters();
+          renderCatalog();
+        });
+      });
+    }
+
+    function changeQty(productId, delta) {
+      const current = cart[productId] || 0;
+      const next = Math.max(0, current + delta);
+      if (next === 0) {
+        delete cart[productId];
+      } else {
+        cart[productId] = next;
+      }
+      renderCatalog();
+      renderCartSummary();
+      renderCartModalItems();
+    }
+
+    function renderCatalog() {
+      const catalogEl = document.getElementById("catalog");
+      const filtered =
+        activeCategory === "Todos"
+          ? PRODUCTS
+          : PRODUCTS.filter((p) => p.category === activeCategory);
+
+      catalogEl.innerHTML = filtered
+        .map((product) => {
+          const qty = cart[product.id] || 0;
+          return `
+            <article class="product-card">
+              <div>
+                <img src="${product.img}" alt="${product.name}" loading="lazy" />
+                <div class="product-info">
+                  <div class="product-category">${product.category}</div>
+                  <div class="product-title">${product.name}</div>
+                  <div class="product-desc">${product.desc}</div>
+                  <div class="product-price">${formatMoney(product.price)}</div>
+                </div>
+              </div>
+              <div class="qty-controls">
+                <button
+                  class="qty-btn"
+                  type="button"
+                  aria-label="Restar ${product.name}"
+                  onclick="changeQty('${product.id}', -1)"
+                  ${qty === 0 ? "disabled" : ""}
+                >−</button>
+                <span class="qty-value">${qty}</span>
+                <button
+                  class="qty-btn"
+                  type="button"
+                  aria-label="Sumar ${product.name}"
+                  onclick="changeQty('${product.id}', 1)"
+                >+</button>
+              </div>
+            </article>
+          `;
+        })
+        .join("");
+    }
+
+    function getCartDetails() {
+      let totalCount = 0;
+      let totalAmount = 0;
+      const items = [];
+
+      for (const product of PRODUCTS) {
+        const qty = cart[product.id] || 0;
+        if (qty > 0) {
+          const subtotal = qty * product.price;
+          totalCount += qty;
+          totalAmount += subtotal;
+          items.push({ ...product, qty, subtotal });
+        }
+      }
+      return { items, totalCount, totalAmount };
+    }
+
+    function renderCartSummary() {
+      const { totalCount, totalAmount } = getCartDetails();
+      document.getElementById("cart-summary-count").textContent =
+        `${totalCount} ${totalCount === 1 ? "producto" : "productos"}`;
+      document.getElementById("cart-summary-total").textContent =
+        `Total: ${formatMoney(totalAmount)}`;
+    }
+
+    function renderCartModalItems() {
+      const container = document.getElementById("cart-items");
+      const { items, totalAmount } = getCartDetails();
+
+      if (items.length === 0) {
+        container.innerHTML = `<p style="color: var(--muted); padding: 12px 0;">Todavía no agregaste productos al carrito.</p>`;
+      } else {
+        container.innerHTML = items
+          .map(
+            (item) => `
+              <div class="cart-item">
+                <div>
+                  <div class="cart-item-title">${item.name}</div>
+                  <div class="cart-item-sub">${item.qty} x ${formatMoney(item.price)} = ${formatMoney(item.subtotal)}</div>
+                </div>
+                <div style="display: flex; align-items: center; gap: 6px;">
+                  <button class="qty-btn" style="width: 30px; height: 30px; border: 1px solid var(--border); border-radius: 8px;" onclick="changeQty('${item.id}', -1)">−</button>
+                  <strong style="min-width: 20px; text-align: center;">${item.qty}</strong>
+                  <button class="qty-btn" style="width: 30px; height: 30px; border: 1px solid var(--border); border-radius: 8px;" onclick="changeQty('${item.id}', 1)">+</button>
+                </div>
+              </div>
+            `
+          )
+          .join("");
+      }
+
+      document.getElementById("modal-total").textContent = formatMoney(totalAmount);
+    }
+
+    // ==========================================
+    // INTEGRACIÓN CON MERCADO PAGO
+    // ==========================================
+    document.getElementById("pay-mp-btn").addEventListener("click", async () => {
+      const { items, totalAmount } = getCartDetails();
+      if (items.length === 0) {
+        alert("Agregá al menos un producto antes de pagar.");
+        return;
+      }
+
+      // Opción A: Si tenés un link de pago fijo o generado por tu backend:
+      if (MP_PAYMENT_LINK) {
+        window.open(MP_PAYMENT_LINK, "_blank", "noopener,noreferrer");
+        return;
+      }
+
+      // Opción B: Ejemplo de llamada a tu backend para crear preferencia de Mercado Pago
+      // try {
+      //   const res = await fetch("/api/crear-preferencia-mp", {
+      //     method: "POST",
+      //     headers: { "Content-Type": "application/json" },
+      //     body: JSON.stringify({ items, totalAmount })
+      //   });
+      //   const data = await res.json();
+      //   if (data.init_point) {
+      //     window.open(data.init_point, "_blank", "noopener,noreferrer");
+      //     return;
+      //   }
+      // } catch (err) {
+      //   console.error(err);
+      // }
+
+      window.open("https://www.mercadopago.com.ar", "_blank", "noopener,noreferrer");
+      alert(
+        `Total a cobrar por Mercado Pago: ${formatMoney(totalAmount)}.\n` +
+        `Una vez realizado el pago, marcá "Pago confirmado en Mercado Pago" y enviá el pedido por WhatsApp.`
+      );
+    });
+
+    // ==========================================
+    // ENVÍO DEL PEDIDO A WHATSAPP
+    // ==========================================
+    document.getElementById("send-wa-btn").addEventListener("click", () => {
+      const { items, totalAmount } = getCartDetails();
+      if (items.length === 0) {
+        alert("Tu carrito está vacío.");
+        return;
+      }
+
+      const name = document.getElementById("customer-name").value.trim() || "No especificado";
+      const address = document.getElementById("customer-address").value.trim() || "A coordinar";
+      const paidChecked = document.getElementById("payment-confirmed").checked;
+      const mpRef = document.getElementById("mp-ref").value.trim();
+
+      const lines = [
+        "🛒 *NUEVO PEDIDO - ALMACÉN DE BEBIDAS*",
+        "",
+        "*Detalle del pedido:*",
+        ...items.map((i) => `• ${i.qty}x ${i.name} — ${formatMoney(i.subtotal)}`),
+        "",
+        `*Total:* ${formatMoney(totalAmount)}`,
+        `*Estado de pago (Mercado Pago):* ${paidChecked ? "✅ CONFIRMADO" : "⏳ Pendiente de confirmar"}`,
+        ...(mpRef ? [`*Referencia de pago:* ${mpRef}`] : []),
+        "",
+        `*Cliente:* ${name}`,
+        `*Entrega:* ${address}`
+      ];
+
+      const encodedText = encodeURIComponent(lines.join("\n"));
+      const waUrl = `https://wa.me/${WHATSAPP_PHONE}?text=${encodedText}`;
+      window.open(waUrl, "_blank", "noopener,noreferrer");
+    });
+
+    // Modal controls
+    const modal = document.getElementById("cart-modal");
+    document.getElementById("open-cart-btn").addEventListener("click", () => {
+      renderCartModalItems();
+      modal.classList.add("open");
+    });
+    document.getElementById("close-cart-btn").addEventListener("click", () => {
+      modal.classList.remove("open");
+    });
+    modal.addEventListener("click", (e) => {
+      if (e.target === modal) modal.classList.remove("open");
+    });
+
+    // Inicialización
+    renderFilters();
+    renderCatalog();
+    renderCartSummary();
+  </script>
+</body>
+</html>
